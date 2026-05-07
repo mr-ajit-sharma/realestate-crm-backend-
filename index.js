@@ -12,8 +12,12 @@ const errorHandler = require('./middleware/errorHandler');
 const app = express();
 
 // Security & Middleware
+var corsOptions = {
+  origin: 'http://xameenwala.netlify.app',
+  optionsSuccessStatus: 200 // some legacy browsers (IE11, various SmartTVs) choke on 204
+}
 app.use(helmet());
-app.use(cors());
+app.use(cors(corsOptions));
 app.use(express.json({ limit: '10mb' }));
 app.use(mongoSanitize());
 app.use(morgan('dev'));
