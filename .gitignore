@@ -1,3 +1,9 @@
 .env
 node_modules
 dist
+# MongoDB data
+opt/data/
+data/
+*.wt
+*.turtle
+journal/

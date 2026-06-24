@@ -10,7 +10,7 @@ const {
 } = require('../controllers/dealController');
 
 const protect = require('../middleware/auth');
-const roleGuard = require('../middleware/roleGuard');
+const roleGuard = require('../middleware/roleguard');
 const validate = require('../middleware/validate');
 const { createDealSchema, updateDealStatusSchema } = require('../validators/schemas');
 
