@@ -8,7 +8,7 @@ const {
 } = require('../controllers/dashboardController');
 
 const protect = require('../middleware/auth');
-const roleGuard = require('../middleware/roleGuard');
+const roleGuard = require('../middleware/roleguard');
 
 router.get('/metrics', protect, getDashboardMetrics);
 router.get('/monthly', protect, getMonthlyPerformance);
