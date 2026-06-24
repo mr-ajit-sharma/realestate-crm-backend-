@@ -25,7 +25,7 @@ const dealSchema = new mongoose.Schema({
 
   commissionRate: {
     type: Number,
-    default: 2, // Default 2%
+    default: 2,
     min: 0,
     max: 10
   },
@@ -53,12 +53,11 @@ const dealSchema = new mongoose.Schema({
   timestamps: true
 });
 
-// Pre-save middleware to calculate commission
-dealSchema.pre('save', function (next) {
-  if (this.amount && this.commissionRate) {
+// ✅ Best & Cleanest Way (Async Middleware - No 'next' needed)
+dealSchema.pre('save', async function () {
+  if (this.amount && this.commissionRate != null) {
     this.commission = Math.round(this.amount * (this.commissionRate / 100));
   }
-  next();
 });
 
 // Indexes

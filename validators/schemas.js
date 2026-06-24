@@ -38,12 +38,24 @@ const createPropertySchema = z.object({
 const updatePropertySchema = createPropertySchema.partial();
 
 const createLeadSchema = z.object({
-  contact: z.string().min(1, "Contact ID is required"),
-  property: z.string().optional(),
+  contact: z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid Contact ID"),
+  property: z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid Property ID").optional(),
+  source: z.enum(['WEBSITE', 'REFERRAL', 'FACEBOOK', 'INSTAGRAM', 'NEWSPAPER', 'WALK_IN', 'OTHER']).optional().default('OTHER'),
+  
+  // ✅ Fixed: expectedCloseDate
   stage: z.enum(['NEW', 'संपर्क', 'SITE_VISIT', 'NEGOTIATION', 'CLOSED_WON', 'CLOSED_LOST']).optional(),
-  source: z.enum(['WEBSITE', 'REFERRAL', 'FACEBOOK', 'INSTAGRAM', 'NEWSPAPER', 'WALK_IN', 'OTHER']).optional(),
-  expectedCloseDate: z.string().datetime().optional(),
-  notes: z.string().optional()
+  expectedCloseDate: z.string()
+    .regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?Z?)?$/, "Invalid date format")
+    .transform((val) => {
+      if (val && val.length === 10) {           // YYYY-MM-DD
+        return `${val}T00:00:00Z`;
+      }
+      return val;
+    })
+    .pipe(z.string().datetime({ message: "Invalid ISO datetime" }))
+    .optional(),
+
+  notes: z.string().optional(),
 });
 
 const updateLeadStageSchema = z.object({
@@ -68,9 +80,23 @@ const updateDealStatusSchema = z.object({
 const createTaskSchema = z.object({
   title: z.string().min(5, "Title must be at least 5 characters"),
   description: z.string().optional(),
-  dueDate: z.string().datetime({ message: "Invalid due date" }),
-  priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional(),
-  taskType: z.enum(['CALL', 'MEETING', 'SITE_VISIT', 'FOLLOW_UP', 'DOCUMENTATION', 'NEGOTIATION', 'OTHER']).optional(),
+  
+  // ✅ Fixed: Both date-only and full datetime allowed
+  dueDate: z.string()
+    .regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?Z?)?$/, "Invalid due date format")
+    .transform((val) => {
+      if (val.length === 10) { // YYYY-MM-DD
+        return `${val}T00:00:00Z`;
+      }
+      return val;
+    })
+    .pipe(z.string().datetime({ message: "Invalid due date" })),
+
+  priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional().default('MEDIUM'),
+  taskType: z.enum(['CALL', 'MEETING', 'SITE_VISIT', 'FOLLOW_UP', 'DOCUMENTATION', 'NEGOTIATION', 'OTHER'])
+    .optional()
+    .default('FOLLOW_UP'),
+  
   contact: z.string().optional(),
   lead: z.string().optional(),
   deal: z.string().optional(),

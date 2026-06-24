@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const asyncHandler = require('express-async-handler');
+const Activity = require('../models/Activity');   // ← Add this
 
 const Contact = require('../models/Contact');
 const Lead = require('../models/Lead');
@@ -8,14 +9,12 @@ const Task = require('../models/Task');
 const Property = require('../models/Property');
 const User = require('../models/User');
 
-// @desc    Get Main Dashboard Metrics
 const getDashboardMetrics = asyncHandler(async (req, res) => {
   const userId = req.user.id;
   const userRole = req.user.role;
 
   let matchCondition = {};
 
-  // Agents see only their own data, Admin/Manager see everything
   if (userRole === 'AGENT') {
     matchCondition.assignedTo = new mongoose.Types.ObjectId(userId);
   }
@@ -35,20 +34,25 @@ const getDashboardMetrics = asyncHandler(async (req, res) => {
     Task.countDocuments({ assignedTo: userId })
   ]);
 
-  // Leads by Stage (Pipeline)
+  // Recent Activity (Last 10)
+  const recentActivities = await Activity.find()
+    .sort({ createdAt: -1 })
+    .limit(10)
+    .populate('userId', 'name email')
+    .lean();
+
+  // Leads by Stage, Deals by Status, Revenue etc. (existing code)
   const leadsByStage = await Lead.aggregate([
     { $match: matchCondition },
     { $group: { _id: "$stage", count: { $sum: 1 } } },
     { $sort: { _id: 1 } }
   ]);
 
-  // Deals by Status
   const dealsByStatus = await Deal.aggregate([
     { $match: matchCondition },
     { $group: { _id: "$status", count: { $sum: 1 } } }
   ]);
 
-  // Revenue & Commission (Only Closed Won Deals)
   const revenueData = await Deal.aggregate([
     { 
       $match: { 
@@ -66,7 +70,6 @@ const getDashboardMetrics = asyncHandler(async (req, res) => {
     }
   ]);
 
-  // Overdue Tasks
   const now = new Date();
   const overdueTasks = await Task.countDocuments({
     assignedTo: userId,
@@ -74,7 +77,6 @@ const getDashboardMetrics = asyncHandler(async (req, res) => {
     dueDate: { $lt: now }
   });
 
-  // Conversion Rate (Leads → Closed Won Deals)
   const totalClosedWon = await Deal.countDocuments({
     ...matchCondition,
     status: 'CLOSED_WON'
@@ -98,11 +100,17 @@ const getDashboardMetrics = asyncHandler(async (req, res) => {
       pipeline: leadsByStage,
       dealsByStatus,
 
-      financials: revenueData[0] || {
-        totalRevenue: 0,
-        totalCommission: 0,
-        totalClosedDeals: 0
-      }
+      financials: revenueData[0] || { totalRevenue: 0, totalCommission: 0, totalClosedDeals: 0 },
+
+      // ✅ New: Recent Activity
+      recentActivities: recentActivities.map(act => ({
+        _id: act._id,
+        action: act.action,
+        user: act.user || (act.userId?.name || 'System'),
+        createdAt: act.createdAt,
+        entityType: act.entityType,
+        details: act.details
+      }))
     }
   });
 });

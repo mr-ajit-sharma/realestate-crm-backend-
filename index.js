@@ -5,22 +5,39 @@ const helmet = require('helmet');
 const morgan = require('morgan');
 const rateLimit = require('express-rate-limit');
 const mongoSanitize = require('express-mongo-sanitize');
+const path = require('path');
+const fs = require('fs');
 
 const connectDB = require('./config/db');
 const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
 
-// Security & Middleware
-var corsOptions = {
-  origin: 'http://xameenwala.netlify.app',
-  optionsSuccessStatus: 200 // some legacy browsers (IE11, various SmartTVs) choke on 204
+// Create uploads folder if missing
+const uploadsPath = path.join(__dirname, 'uploads');
+if (!fs.existsSync(uploadsPath)) {
+  fs.mkdirSync(uploadsPath, { recursive: true });
 }
+
+// Security & Middleware
+const corsOptions = {
+  origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+  optionsSuccessStatus: 200,
+};
 app.use(helmet());
 app.use(cors(corsOptions));
 app.use(express.json({ limit: '10mb' }));
-app.use(mongoSanitize());
+// app.use(mongoSanitize());
+app.use((req, res, next) => {
+  Object.defineProperty(req, 'query', {
+    value: { ...req.query },
+    writable: true,
+    configurable: true,
+  });
+  next();
+});
 app.use(morgan('dev'));
+app.use('/uploads', express.static(uploadsPath));
 
 // Rate Limiting
 app.use('/api/', rateLimit({
@@ -36,6 +53,7 @@ app.use('/api/leads', require('./routes/leadRoutes'));
 app.use('/api/deals', require('./routes/dealRoutes'));
 app.use('/api/tasks', require('./routes/taskRoutes'));
 app.use('/api/dashboard', require('./routes/dashboardRoutes'));
+app.use('/api/uploads', require('./routes/uploadRoutes'));
 
 // Health Check
 app.get('/', (req, res) => {

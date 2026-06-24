@@ -2,41 +2,68 @@ const Lead = require('../models/Lead');
 const Contact = require('../models/Contact');
 const Property = require('../models/Property');
 const asyncHandler = require('express-async-handler');
+const mongoose = require('mongoose');
 
-// @desc    Create new Lead
+// @desc Create new Lead
 const createLead = asyncHandler(async (req, res) => {
   const { contact, property, source, expectedCloseDate, notes } = req.body;
 
-  // Verify contact exists
+  // Contact validation
+  if (!contact || !mongoose.Types.ObjectId.isValid(contact)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Valid contact ID is required'
+    });
+  }
+
   const contactExists = await Contact.findById(contact);
+
   if (!contactExists) {
-    return res.status(404).json({ success: false, message: 'Contact not found' });
+    return res.status(404).json({
+      success: false,
+      message: 'Contact not found'
+    });
   }
 
-  // If property is provided, verify it exists
-  if (property) {
-    const propertyExists = await Property.findById(property);
-    if (!propertyExists) {
-      return res.status(404).json({ success: false, message: 'Property not found' });
-    }
-  }
-
-  const lead = await Lead.create({
+  const leadData = {
     contact,
-    property,
     stage: 'NEW',
     assignedTo: req.user.id,
     source: source || 'OTHER',
     expectedCloseDate,
     notes,
-    stageHistory: [{
-      stage: 'NEW',
-      changedBy: req.user.id,
-      notes: 'Lead created'
-    }]
-  });
+    stageHistory: [
+      {
+        stage: 'NEW',
+        changedBy: req.user.id,
+        notes: 'Lead created'
+      }
+    ]
+  };
 
-  // Populate for response
+  // Property optional hai
+  if (property && property.trim() !== '') {
+    if (!mongoose.Types.ObjectId.isValid(property)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid Property ID'
+      });
+    }
+
+    const propertyExists = await Property.findById(property);
+
+    if (!propertyExists) {
+      return res.status(404).json({
+        success: false,
+        message: 'Property not found'
+      });
+    }
+
+    leadData.property = property;
+  }
+
+  const lead = await Lead.create(leadData);
+
   const populatedLead = await Lead.findById(lead._id)
     .populate('contact', 'name phone email type')
     .populate('property', 'title location price')
@@ -44,11 +71,10 @@ const createLead = asyncHandler(async (req, res) => {
 
   res.status(201).json({
     success: true,
-    message: "Lead created successfully",
+    message: 'Lead created successfully',
     data: populatedLead
   });
 });
-
 // @desc    Get all leads with pipeline view
 const getLeads = asyncHandler(async (req, res) => {
   const { stage, page = 1, limit = 20, search } = req.query;
@@ -95,19 +121,28 @@ const getPipeline = asyncHandler(async (req, res) => {
   const pipeline = await Lead.aggregate([
     { $match: match },
     {
+      $lookup: {
+        from: 'contacts',
+        localField: 'contact',
+        foreignField: '_id',
+        as: 'contact'
+      }
+    },
+    { $unwind: { path: '$contact', preserveNullAndEmptyArrays: true } },
+    {
       $group: {
-        _id: "$stage",
+        _id: '$stage',
         count: { $sum: 1 },
         leads: {
           $push: {
-            _id: "$_id",
-            contactName: "$contact.name", // Note: needs $lookup for full name
-            expectedCloseDate: "$expectedCloseDate"
+            _id: '$_id',
+            contactName: '$contact.name',
+            expectedCloseDate: '$expectedCloseDate'
           }
         }
       }
     },
-    { $sort: { "_id": 1 } }
+    { $sort: { _id: 1 } }
   ]);
 
   res.json({

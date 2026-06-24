@@ -17,6 +17,10 @@ const propertySchema = new mongoose.Schema({
   },
   bedrooms: Number,
   bathrooms: Number,
+  favoritedBy: [{
+  type: mongoose.Schema.Types.ObjectId,
+  ref: 'User'
+}],
   area: Number, // sq ft
   imageUrls: [String],
   features: [String],

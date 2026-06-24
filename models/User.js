@@ -10,6 +10,12 @@ const userSchema = new mongoose.Schema({
     enum: ['ADMIN', 'MANAGER', 'AGENT'],
     default: 'AGENT'
   },
+  favoriteProperties: [
+    {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Property'
+    }
+  ],
   isActive: { type: Boolean, default: true }
 }, { timestamps: true });
 

@@ -133,10 +133,67 @@ const deleteProperty = asyncHandler(async (req, res) => {
   });
 });
 
+const getFavorites = asyncHandler(async (req, res) => {
+  const favorites = await Property.find({ 
+    favoritedBy: req.user.id 
+  }).populate('assignedAgent', 'name email phone');
+
+  res.json({
+    success: true,
+    count: favorites.length,
+    data: favorites
+  });
+});
+
+// @desc    Add property to favorites
+// @route   POST /api/properties/:id/favorite
+const addFavorite = asyncHandler(async (req, res) => {
+  const property = await Property.findById(req.params.id);
+
+  if (!property) {
+    return res.status(404).json({ success: false, message: 'Property not found' });
+  }
+
+  // Assuming you have a favoritedBy array in your Property schema
+  if (!property.favoritedBy.includes(req.user.id)) {
+    property.favoritedBy.push(req.user.id);
+    await property.save();
+  }
+
+  res.json({
+    success: true,
+    message: "Property added to favorites"
+  });
+});
+
+// @desc    Remove property from favorites
+// @route   DELETE /api/properties/:id/favorite
+const removeFavorite = asyncHandler(async (req, res) => {
+  const property = await Property.findById(req.params.id);
+
+  if (!property) {
+    return res.status(404).json({ success: false, message: 'Property not found' });
+  }
+
+  property.favoritedBy = property.favoritedBy.filter(
+    id => id.toString() !== req.user.id
+  );
+
+  await property.save();
+
+  res.json({
+    success: true,
+    message: "Property removed from favorites"
+  });
+});
+
 module.exports = {
   createProperty,
   getProperties,
   getPropertyById,
   updateProperty,
-  deleteProperty
+  deleteProperty,
+  getFavorites,      // ← Add this
+  addFavorite,       // ← Add this
+  removeFavorite
 };

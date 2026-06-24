@@ -1,30 +1,56 @@
+const mongoose = require('mongoose');
 const Deal = require('../models/Deal');
 const Lead = require('../models/Lead');
 const asyncHandler = require('express-async-handler');
 
-// @desc    Create new Deal from a Lead
+// @desc Create new Deal from a Lead
 const createDeal = asyncHandler(async (req, res) => {
   const { lead, contact, property, amount, commissionRate, notes } = req.body;
 
-  // Verify Lead exists and is in proper stage
-  const leadExists = await Lead.findById(lead);
-  if (!leadExists) {
-    return res.status(404).json({ success: false, message: 'Lead not found' });
-  }
-
-  if (leadExists.stage !== 'NEGOTIATION') {
-    return res.status(400).json({ 
-      success: false, 
-      message: 'Deal can only be created from Negotiation stage' 
+  // Basic Validation
+  if (!lead || !contact || !property || !amount) {
+    return res.status(400).json({
+      success: false,
+      message: 'Lead, Contact, Property and Amount are required'
     });
   }
 
+  // Validate ObjectIds
+  if (
+    !mongoose.Types.ObjectId.isValid(lead) ||
+    !mongoose.Types.ObjectId.isValid(contact) ||
+    !mongoose.Types.ObjectId.isValid(property)
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid Lead, Contact or Property ID format'
+    });
+  }
+
+  // Check Lead exists and stage
+  const leadExists = await Lead.findById(lead);
+
+  if (!leadExists) {
+    return res.status(404).json({
+      success: false,
+      message: 'Lead not found'
+    });
+  }
+
+  // if (leadExists.stage !== 'NEGOTIATION') {
+  //   return res.status(400).json({
+  //     success: false,
+  //     message: 'Deal can only be created from Negotiation stage'
+  //   });
+  // }
+
+  // Create Deal
   const deal = await Deal.create({
     lead,
     contact,
     property,
-    amount,
-    commissionRate: commissionRate || 2,
+    amount: Number(amount),
+    commissionRate: commissionRate ? Number(commissionRate) : 2,
     notes,
     assignedTo: req.user.id,
     status: 'PENDING'
@@ -32,19 +58,19 @@ const createDeal = asyncHandler(async (req, res) => {
 
   // Populate response
   const populatedDeal = await Deal.findById(deal._id)
-    .populate('lead', 'stage')
-    .populate('contact', 'name phone email')
-    .populate('property', 'title location price')
+    .populate('lead', 'name email stage')
+    .populate('contact', 'name phone email type')
+    .populate('property', 'title location price status')
     .populate('assignedTo', 'name email');
 
   res.status(201).json({
     success: true,
-    message: "Deal created successfully",
+    message: 'Deal created successfully',
     data: populatedDeal
   });
 });
 
-// @desc    Get all deals
+// @desc Get all deals
 const getDeals = asyncHandler(async (req, res) => {
   const { status, page = 1, limit = 20 } = req.query;
 
@@ -54,14 +80,19 @@ const getDeals = asyncHandler(async (req, res) => {
     query.assignedTo = req.user.id;
   }
 
-  if (status) query.status = status;
+  if (status) {
+    query.status = status;
+  }
+
+  const limitNum = Number(limit);
+  const pageNum = Number(page);
 
   const deals = await Deal.find(query)
     .populate('contact', 'name phone')
     .populate('property', 'title location price')
     .populate('assignedTo', 'name')
-    .limit(Number(limit))
-    .skip((Number(page) - 1) * Number(limit))
+    .limit(limitNum)
+    .skip((pageNum - 1) * limitNum)
     .sort({ createdAt: -1 });
 
   const total = await Deal.countDocuments(query);
@@ -69,8 +100,8 @@ const getDeals = asyncHandler(async (req, res) => {
   res.json({
     success: true,
     total,
-    totalPages: Math.ceil(total / limit),
-    currentPage: Number(page),
+    totalPages: Math.ceil(total / limitNum),
+    currentPage: pageNum,
     data: deals
   });
 });
@@ -102,10 +133,10 @@ const updateDealStatus = asyncHandler(async (req, res) => {
 
   // If deal is CLOSED_WON, update Lead stage as well
   if (status === 'CLOSED_WON') {
-    await Lead.findByIdAndUpdate(deal.lead, { 
+    await Lead.findByIdAndUpdate(deal.lead, {
       stage: 'CLOSED_WON',
-      stageHistory: {
-        $push: {
+      $push: {
+        stageHistory: {
           stage: 'CLOSED_WON',
           changedBy: req.user.id,
           notes: 'Deal closed successfully'
